@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "A GitHub Action to build a VPM repository from GitHub Releases.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "tsc"
   },
   "keywords": [],
   "author": "OpenVPM",
@@ -16,5 +16,12 @@
     }
   },
   "packageManager": "pnpm@12.30.1",
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@actions/core": "^3.0.1"
+  }
 }
