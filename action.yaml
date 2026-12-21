@@ -5,6 +5,46 @@ branding:
   icon: layers
   color: blue
 
+inputs:
+  name:
+    description: Name of the repository.
+    required: true
+
+  id:
+    description: Unique identifier of the repository.
+    required: true
+
+  author:
+    description: Author of the repository.
+    required: true
+
+  description:
+    description: Description of the repository.
+
+  github-repositories:
+    description: >-
+      GitHub repositories to download release ZIPs from, one per line.
+      Uses owner/repository or owner/repository:glob syntax.
+      The default asset filename glob is *.zip.
+
+  github-token:
+    description: GitHub token used to read releases and download assets.
+
+  upm-registries:
+    description: >-
+      External UPM registry URLs, one per line.
+      Registries are searched in the order provided.
+
+  base-url:
+    description: Public base URL for the VPM repository listing and package ZIPs.
+    required: true
+
+  output-path:
+    description: >-
+      Path to the output directory.
+      Relative paths are resolved against the workspace.
+    default: dist
+
 runs:
   using: composite
   steps:
@@ -27,4 +67,13 @@ runs:
       working-directory: ${{ github.workspace }}
       env:
         ACTION_DIR: ${{ github.action_path }}
+        INPUT_NAME: ${{ inputs.name }}
+        INPUT_ID: ${{ inputs.id }}
+        INPUT_AUTHOR: ${{ inputs.author }}
+        INPUT_DESCRIPTION: ${{ inputs.description }}
+        INPUT_GITHUB_REPOSITORIES: ${{ inputs.github-repositories }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
+        INPUT_UPM_REGISTRIES: ${{ inputs.upm-registries }}
+        INPUT_BASE_URL: ${{ inputs.base-url }}
+        INPUT_OUTPUT_PATH: ${{ inputs.output-path }}
       run: node "$ACTION_DIR/dist/index.js"
