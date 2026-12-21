@@ -1,0 +1,30 @@
+name: OpenVPM Compose
+description: Build a VPM repository from GitHub Releases.
+
+branding:
+  icon: layers
+  color: blue
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js and install dependencies
+      uses: pnpm/setup@v3
+      with:
+        runtime: node@24
+        working-directory: ${{ github.action_path }}
+        require-lockfile: true
+      env:
+        NODE_ENV: development
+
+    - name: Build OpenVPM Compose
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: pnpm run build
+
+    - name: Run OpenVPM Compose
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        ACTION_DIR: ${{ github.action_path }}
+      run: node "$ACTION_DIR/dist/index.js"
