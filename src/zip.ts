@@ -3,7 +3,7 @@ import {
   VRChatPackageManifestSchema,
 } from "@openvpm/schemas";
 import { BlobReader, TextReader, ZipReader, ZipWriter } from "@zip.js/zip.js";
-import { openAsBlob, createWriteStream } from "node:fs";
+import { createWriteStream, openAsBlob } from "node:fs";
 import { mkdtemp, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Writable } from "node:stream";
