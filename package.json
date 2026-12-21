@@ -2,26 +2,23 @@
   "name": "@openvpm/compose",
   "version": "0.1.0",
   "description": "A GitHub Action to build a VPM repository from GitHub Releases.",
-  "scripts": {
-    "build": "tsc"
-  },
   "keywords": [],
-  "author": "OpenVPM",
   "license": "ISC",
-  "devEngines": {
-    "packageManager": {
-      "name": "pnpm",
-      "version": "12.30.1",
-      "onFail": "download"
-    }
-  },
-  "packageManager": "pnpm@12.30.1",
+  "author": "OpenVPM",
   "type": "module",
-  "devDependencies": {
-    "@types/node": "^24.19.5",
-    "typescript": "^7.1.2"
+  "scripts": {
+    "build": "tsc",
+    "format": "prettier --write ."
   },
   "dependencies": {
     "@actions/core": "^3.0.1"
-  }
+  },
+  "devDependencies": {
+    "@trivago/prettier-plugin-sort-imports": "^7.0.0",
+    "@types/node": "^24.19.5",
+    "prettier": "^3.10.3",
+    "prettier-plugin-packagejson": "^3.1.0",
+    "typescript": "^7.1.2"
+  },
+  "packageManager": "pnpm@12.30.1"
 }
