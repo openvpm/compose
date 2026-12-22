@@ -13,35 +13,41 @@ export type GitHubReleaseAsset =
  *
  * @param param0 Options for listing release assets.
  * @param param0.octokit GitHub REST API client.
- * @param param0.repositoryInput Repository to search and asset filename glob.
- * @yields Each uploaded asset whose filename matches the glob.
+ * @param param0.repositories Repositories to search and their asset filename globs.
+ * @yields Each matching uploaded asset once, even when multiple globs match.
  * @throws If a page of releases cannot be retrieved.
  */
 export async function* listReleaseAssets({
   octokit,
-  repositoryInput: { owner, repository, assetGlob },
+  repositories,
 }: {
   octokit: Octokit;
-  repositoryInput: GitHubRepositoryInput;
+  repositories: GitHubRepositoryInput[];
 }) {
-  const pages = octokit.paginate.iterator(octokit.rest.repos.listReleases, {
-    owner,
-    repo: repository,
-    per_page: 100,
-  });
+  const seenAssetUrls = new Set<string>();
 
-  for await (const { data: releases } of pages) {
-    for (const release of releases) {
-      if (release.draft) {
-        continue;
-      }
+  for (const { owner, repository, assetGlob } of repositories) {
+    const pages = octokit.paginate.iterator(octokit.rest.repos.listReleases, {
+      owner,
+      repo: repository,
+      per_page: 100,
+    });
 
-      for (const asset of release.assets) {
-        if (
-          asset.state === "uploaded" &&
-          posix.matchesGlob(asset.name, assetGlob)
-        ) {
-          yield asset;
+    for await (const { data: releases } of pages) {
+      for (const release of releases) {
+        if (release.draft) {
+          continue;
+        }
+
+        for (const asset of release.assets) {
+          if (
+            asset.state === "uploaded" &&
+            posix.matchesGlob(asset.name, assetGlob) &&
+            !seenAssetUrls.has(asset.url)
+          ) {
+            seenAssetUrls.add(asset.url);
+            yield asset;
+          }
         }
       }
     }
