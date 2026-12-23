@@ -54,6 +54,7 @@ runs:
         runtime: node@24
         working-directory: ${{ github.action_path }}
         require-lockfile: true
+        cache: false
       env:
         NODE_ENV: development
 
