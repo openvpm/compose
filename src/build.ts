@@ -5,8 +5,13 @@ import {
   writePackageManifestToZip,
 } from "./zip.ts";
 import { Octokit } from "@octokit/rest";
-import { VRChatRepoListing, VRChatRepoListingSchema } from "@openvpm/schemas";
-import { existsSync } from "fs";
+import {
+  UnityPackageManifest,
+  VRChatPackageManifest,
+  VRChatRepoListing,
+  VRChatRepoListingSchema,
+} from "@openvpm/schemas";
+import { Unzipped } from "fflate";
 import { stat } from "fs/promises";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -14,6 +19,11 @@ import { glob, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 const INDEX_FILENAME = "index.json";
+
+export type VRChatPackage = {
+  manifest: VRChatPackageManifest | UnityPackageManifest;
+  unzipped: Unzipped;
+};
 
 export async function buildRepository({
   name,

@@ -197,6 +197,15 @@ importers:
       '@zip.js/zip.js':
         specifier: ^2.28.0
         version: 2.28.0
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
+      semver:
+        specifier: ^7.8.6
+        version: 7.8.6
+      tar:
+        specifier: ^8.1.12
+        version: 8.1.12
     devDependencies:
       '@trivago/prettier-plugin-sort-imports':
         specifier: ^7.0.0
@@ -204,6 +213,9 @@ importers:
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5
+      '@types/semver':
+        specifier: ^7.8.0
+        version: 7.8.0
       prettier:
         specifier: ^3.10.3
         version: 3.10.3
@@ -348,6 +360,9 @@ packages:
 
   '@types/node@24.19.5':
     resolution: {integrity: sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==}
+
+  '@types/semver@7.8.0':
+    resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
 
   '@typescript/typescript-aix-ppc64@7.1.2':
     resolution: {integrity: sha512-YsNgZa+GznqU44qLeZgixR7cwSCJO9WHuI0bf7CtPV8Z1knfzy5kIU/I+P5b4BLtNNLyz6OAbDHLzCFN+jJLpg==}
@@ -511,6 +526,9 @@ packages:
       picomatch:
         optional: true
 
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
+
   git-hooks-list@4.3.1:
     resolution: {integrity: sha512-9+CgrTEyS+PgFKgK11sdyvrL8af34WhAsA9xLQcrFoQAUlzMuNuIUjHlADxC9vxFgzmDeCRfUuUEYOaF/zKVeQ==}
 
@@ -569,6 +587,10 @@ packages:
     resolution: {integrity: sha512-1SJwCfsDY9KlwH05i7jdu7VYgQbJ/buX/XNFLGA4CaiSzVVojkRd8Kn2LC9XZDQrxgWsuqUpGvWDrArPeO88SQ==}
     engines: {node: '>=22'}
     hasBin: true
+
+  tar@8.1.12:
+    resolution: {integrity: sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==}
+    engines: {node: '>=22'}
 
   tinyglobby@0.2.17:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
@@ -738,6 +760,8 @@ snapshots:
     dependencies:
       undici-types: 7.24.6
 
+  '@types/semver@7.8.0': {}
+
   '@typescript/typescript-aix-ppc64@7.1.2':
     optional: true
 
@@ -821,6 +845,8 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.7
 
+  fflate@0.8.4: {}
+
   git-hooks-list@4.3.1: {}
 
   is-plain-obj@4.1.0: {}
@@ -865,6 +891,8 @@ snapshots:
       semver: 7.8.6
       sort-object-keys: 2.1.0
       tinyglobby: 0.2.17
+
+  tar@8.1.12: {}
 
   tinyglobby@0.2.17:
     dependencies:

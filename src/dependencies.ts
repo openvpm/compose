@@ -1,0 +1,164 @@
+import { VRChatPackage } from "./build.ts";
+import {
+  UnityPackageManifestSchema,
+  UnityPackageMetadata,
+  UnityPackageMetadataSchema,
+} from "@openvpm/schemas";
+import { Unzipped } from "fflate";
+import { createHash } from "node:crypto";
+import { maxSatisfying } from "semver";
+import { entries } from "tar";
+
+/**
+ * Collects UPM packages required by a VPM package from the configured registries.
+ *
+ * @param vpmPackage VPM package whose UPM dependencies are collected.
+ * @param param1 Options for resolving its UPM dependencies.
+ * @param param1.upmRegistryUrls UPM registries to search, in order.
+ * @returns The dependency packages found in the registries.
+ * @throws If registry metadata or a package archive cannot be fetched or validated.
+ */
+export async function collectDependencyPackages(
+  vpmPackage: VRChatPackage,
+  { upmRegistryUrls }: { upmRegistryUrls: URL[] },
+): Promise<VRChatPackage[]> {
+  const packages: VRChatPackage[] = [];
+  const resolved = new Set([
+    `${vpmPackage.manifest.name}@${vpmPackage.manifest.version}`,
+  ]);
+
+  async function collect(packageToCollect: VRChatPackage): Promise<void> {
+    for (const [name, range] of Object.entries(
+      packageToCollect.manifest.dependencies ?? {},
+    )) {
+      const { metadata, version } = await findUpmMetadata(name, range);
+
+      const key = `${name}@${version}`;
+      if (resolved.has(key)) continue;
+      resolved.add(key);
+
+      const unzipped = await downloadUpmDistribution(
+        metadata.versions[version].dist,
+      );
+      if (!unzipped["package.json"]) {
+        throw new Error(
+          `UPM distribution for ${name}@${version} has no package.json.`,
+        );
+      }
+      const manifest = UnityPackageManifestSchema.parse(
+        JSON.parse(Buffer.from(unzipped["package.json"]).toString("utf8")),
+      );
+      const dependencyPackage = { manifest, unzipped };
+
+      packages.push(dependencyPackage);
+      await collect(dependencyPackage);
+    }
+  }
+
+  async function findUpmMetadata(
+    name: string,
+    range: string,
+  ): Promise<{ metadata: UnityPackageMetadata; version: string }> {
+    for (const registryUrl of upmRegistryUrls) {
+      const metadata = await fetchUpmMetadata(registryUrl, name);
+      const version =
+        metadata && maxSatisfying(Object.keys(metadata.versions), range);
+      if (metadata && version) {
+        return { metadata, version };
+      }
+    }
+
+    throw new Error(`No UPM registry provides ${name}@${range}.`);
+  }
+
+  await collect(vpmPackage);
+  return packages;
+}
+
+async function fetchUpmMetadata(
+  registryUrl: URL,
+  packageName: string,
+): Promise<UnityPackageMetadata | undefined> {
+  const normalizedRegistryUrl = new URL(
+    encodeURIComponent(packageName),
+    registryUrl.href.endsWith("/")
+      ? registryUrl
+      : new URL(`${registryUrl.href}/`),
+  );
+
+  const response = await fetch(normalizedRegistryUrl);
+
+  if (response.status === 404) {
+    return undefined;
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch UPM metadata for ${packageName} from ${normalizedRegistryUrl} (HTTP ${response.status}).`,
+    );
+  }
+
+  return UnityPackageMetadataSchema.parse(await response.json());
+}
+
+async function downloadUpmDistribution(
+  distribution: UnityPackageMetadata["versions"][string]["dist"],
+): Promise<Unzipped> {
+  const response = await fetch(distribution.tarball);
+  if (!response.ok) {
+    throw new Error(
+      `Failed to download UPM distribution (HTTP ${response.status}).`,
+    );
+  }
+
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const integrity = distribution.integrity?.match(
+    /(?:^|\s)(sha512|sha384|sha256|sha1)-([A-Za-z0-9+/=]+)(?=\s|$)/,
+  );
+
+  if (distribution.integrity && !integrity) {
+    throw new Error("Unsupported UPM distribution integrity.");
+  }
+
+  const algorithm = integrity?.[1] ?? "sha1";
+  const expected = integrity?.[2] ?? distribution.shasum;
+  if (!expected) {
+    throw new Error("UPM distribution has no supported checksum.");
+  }
+
+  const actual = createHash(algorithm)
+    .update(bytes)
+    .digest(integrity ? "base64" : "hex");
+
+  if (actual !== expected) {
+    throw new Error("UPM distribution checksum mismatch.");
+  }
+
+  const unzipped: Unzipped = Object.create(null);
+
+  for await (const entry of entries(bytes, { strict: true })) {
+    const path = entry.path.replace(/^\.\//, "");
+    const isDirectory = entry.type === "Directory";
+    const relativePath = path.replace(/^package\//, "").replace(/\/$/, "");
+
+    if (
+      !path.startsWith("package/") ||
+      path.includes("\\") ||
+      path.includes("\0") ||
+      (relativePath &&
+        relativePath
+          .split("/")
+          .some((part) => !part || part === "." || part === "..")) ||
+      (!isDirectory && entry.type !== "File" && entry.type !== "OldFile") ||
+      (!isDirectory && Object.hasOwn(unzipped, relativePath))
+    ) {
+      throw new Error(
+        `Unsupported UPM tarball entry: ${JSON.stringify(entry.path)}.`,
+      );
+    }
+
+    if (!isDirectory) unzipped[relativePath] = Buffer.from(await entry.bytes());
+  }
+
+  return unzipped;
+}
