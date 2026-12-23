@@ -1,6 +1,6 @@
 {
   "name": "@openvpm/compose",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "A GitHub Action to build a VPM repository from GitHub Releases.",
   "keywords": [],
   "license": "MIT",
