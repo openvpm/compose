@@ -30,12 +30,21 @@ export async function collectDependencyPackages(
   ]);
 
   async function collect(packageToCollect: VRChatPackage): Promise<void> {
+    const unresolvedDependencies: Record<string, string> = {};
+    const vpmDependencies = { ...packageToCollect.manifest.vpmDependencies };
+
     for (const [name, range] of Object.entries(
       packageToCollect.manifest.dependencies ?? {},
     )) {
-      const { metadata, version } = await findUpmMetadata(name, range);
+      const match = await findUpmMetadata(name, range);
+      if (!match) {
+        unresolvedDependencies[name] = range;
+        continue;
+      }
 
+      const { metadata, version } = match;
       const key = `${name}@${version}`;
+      vpmDependencies[name] = range;
       if (resolved.has(key)) continue;
       resolved.add(key);
 
@@ -82,12 +91,22 @@ export async function collectDependencyPackages(
       packages.push(dependencyPackage);
       await collect(dependencyPackage);
     }
+
+    packageToCollect.manifest = VRChatPackageManifestSchema.parse({
+      ...packageToCollect.manifest,
+      dependencies: Object.keys(unresolvedDependencies).length
+        ? unresolvedDependencies
+        : undefined,
+      vpmDependencies: Object.keys(vpmDependencies).length
+        ? vpmDependencies
+        : undefined,
+    });
   }
 
   async function findUpmMetadata(
     name: string,
     range: string,
-  ): Promise<{ metadata: UnityPackageMetadata; version: string }> {
+  ): Promise<{ metadata: UnityPackageMetadata; version: string } | undefined> {
     for (const registryUrl of upmRegistryUrls) {
       const metadata = await fetchUpmMetadata(registryUrl, name);
       const version =
@@ -97,7 +116,7 @@ export async function collectDependencyPackages(
       }
     }
 
-    throw new Error(`No UPM registry provides ${name}@${range}.`);
+    return undefined;
   }
 
   await collect(vpmPackage);
