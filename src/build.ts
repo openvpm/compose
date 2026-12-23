@@ -1,18 +1,14 @@
+import { collectDependencyPackages } from "./dependencies.ts";
 import { Inputs } from "./inputs.ts";
-import { downloadReleaseAsset, listReleaseAssets } from "./releases.ts";
-import {
-  readPackageManifestFromZip,
-  writePackageManifestToZip,
-} from "./zip.ts";
+import { collectReleasePackages } from "./releases.ts";
 import { Octokit } from "@octokit/rest";
 import {
-  UnityPackageManifest,
   VRChatPackageManifest,
+  VRChatPackageManifestSchema,
   VRChatRepoListing,
   VRChatRepoListingSchema,
 } from "@openvpm/schemas";
-import { Unzipped } from "fflate";
-import { stat } from "fs/promises";
+import { strToU8, Unzipped, zipSync } from "fflate";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { glob, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
@@ -21,7 +17,7 @@ import { dirname, join } from "node:path";
 const INDEX_FILENAME = "index.json";
 
 export type VRChatPackage = {
-  manifest: VRChatPackageManifest | UnityPackageManifest;
+  manifest: VRChatPackageManifest;
   unzipped: Unzipped;
 };
 
@@ -32,6 +28,7 @@ export async function buildRepository({
   description,
   githubRepositories,
   githubToken,
+  upmRegistries,
   baseUrl,
   outputPath,
 }: Inputs) {
@@ -46,38 +43,75 @@ export async function buildRepository({
   }
 
   const listingPackages: VRChatRepoListing["packages"] = Object.create(null);
+  const releasePackages: VRChatPackage[] = [];
+
+  for (const repository of githubRepositories) {
+    for await (const releasePackage of collectReleasePackages({
+      octokit,
+      repository,
+    })) {
+      releasePackages.push(releasePackage);
+    }
+  }
+
+  const releasePackageKeys = new Set(
+    releasePackages.map(
+      ({ manifest }) => `${manifest.name}@${manifest.version}`,
+    ),
+  );
+  const dependencyPackageKeys = new Set(releasePackageKeys);
+  const dependencyPackages: VRChatPackage[] = [];
+  const upmRegistryUrls = upmRegistries.map((url) => new URL(url));
+
+  for (const releasePackage of releasePackages) {
+    for (const dependencyPackage of await collectDependencyPackages(
+      releasePackage,
+      { upmRegistryUrls },
+    )) {
+      const key = `${dependencyPackage.manifest.name}@${dependencyPackage.manifest.version}`;
+      if (!dependencyPackageKeys.has(key)) {
+        dependencyPackageKeys.add(key);
+        dependencyPackages.push(dependencyPackage);
+      }
+    }
+  }
+
+  const packages = [...releasePackages, ...dependencyPackages];
+  const packageKeys = new Set<string>();
+
+  for (const { manifest } of packages) {
+    const key = `${manifest.name}@${manifest.version}`;
+    if (packageKeys.has(key)) throw new Error(`Duplicate package: ${key}.`);
+    packageKeys.add(key);
+  }
 
   await mkdir(outputPath, { recursive: true });
 
   const tempDirPath = await mkdtemp(join(outputPath, ".openvpm-compose-"));
-  const downloadPath = join(tempDirPath, "download.zip");
-
   try {
-    const releaseAssets = listReleaseAssets({
-      octokit,
-      repositories: githubRepositories,
-    });
-
-    for await (const releaseAsset of releaseAssets) {
-      await downloadReleaseAsset({
-        octokit,
-        releaseAsset,
-        outputPath: downloadPath,
-      });
-
+    for (const packageToWrite of packages) {
       const { name: packageName, version: packageVersion } =
-        await readPackageManifestFromZip(downloadPath);
+        packageToWrite.manifest;
 
       const relativeZipPath = toPackageZipPath(packageName, packageVersion);
       const stagedZipPath = join(tempDirPath, relativeZipPath);
 
-      if (await stat(stagedZipPath, { throwIfNoEntry: false })) {
-        throw new Error(`Duplicate package: ${packageName}@${packageVersion}.`);
-      }
-
-      const packageManifest = await writePackageManifestToZip(downloadPath, {
+      const packageManifest = VRChatPackageManifestSchema.parse({
+        ...packageToWrite.manifest,
         url: new URL(relativeZipPath, normalizedBaseUrl).href,
       });
+
+      await mkdir(dirname(stagedZipPath), { recursive: true });
+      await writeFile(
+        stagedZipPath,
+        zipSync({
+          ...packageToWrite.unzipped,
+          "package.json": strToU8(
+            `${JSON.stringify(packageManifest, null, 2)}\n`,
+          ),
+        }),
+        { flag: "wx" },
+      );
 
       if (!listingPackages[packageName]) {
         listingPackages[packageName] = { versions: Object.create(null) };
@@ -85,11 +119,8 @@ export async function buildRepository({
 
       listingPackages[packageName].versions[packageVersion] = {
         ...packageManifest,
-        zipSHA256: await computeFileSha256(downloadPath),
+        zipSHA256: await computeFileSha256(stagedZipPath),
       };
-
-      await mkdir(dirname(stagedZipPath), { recursive: true });
-      await rename(downloadPath, stagedZipPath);
     }
 
     const repoListing = VRChatRepoListingSchema.parse({

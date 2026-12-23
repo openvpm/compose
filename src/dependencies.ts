@@ -1,8 +1,10 @@
-import { VRChatPackage } from "./build.ts";
+import type { VRChatPackage } from "./build.ts";
+import { warning } from "@actions/core";
 import {
   UnityPackageManifestSchema,
   UnityPackageMetadata,
   UnityPackageMetadataSchema,
+  VRChatPackageManifestSchema,
 } from "@openvpm/schemas";
 import { Unzipped } from "fflate";
 import { createHash } from "node:crypto";
@@ -45,9 +47,36 @@ export async function collectDependencyPackages(
           `UPM distribution for ${name}@${version} has no package.json.`,
         );
       }
-      const manifest = UnityPackageManifestSchema.parse(
+      const upmManifest = UnityPackageManifestSchema.parse(
         JSON.parse(Buffer.from(unzipped["package.json"]).toString("utf8")),
       );
+      const upmAuthor = upmManifest.author;
+      const authorName =
+        typeof upmAuthor === "string" ? upmAuthor : upmAuthor?.name;
+      const authorEmail =
+        typeof upmAuthor === "object" ? upmAuthor?.email : undefined;
+      const missingValues = [
+        !upmManifest.displayName && `displayName="${upmManifest.name}"`,
+        !authorName && `author.name="${upmManifest.name}"`,
+        !authorEmail && 'author.email="unknown@openvpm.invalid"',
+      ].filter(Boolean);
+
+      if (missingValues.length) {
+        warning(
+          `UPM package ${name}@${version} is missing ${missingValues.join(", ")}; using these fallback values.`,
+        );
+      }
+
+      const manifest = VRChatPackageManifestSchema.parse({
+        ...upmManifest,
+        displayName: upmManifest.displayName || upmManifest.name,
+        author: {
+          ...(typeof upmAuthor === "object" && upmAuthor ? upmAuthor : {}),
+          name: authorName || upmManifest.name,
+          email: authorEmail || "unknown@openvpm.invalid",
+        },
+        url: metadata.versions[version].dist.tarball,
+      });
       const dependencyPackage = { manifest, unzipped };
 
       packages.push(dependencyPackage);

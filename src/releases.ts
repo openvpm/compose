@@ -1,70 +1,73 @@
-import { GitHubRepositoryInput } from "./inputs.ts";
+import type { VRChatPackage } from "./build.ts";
+import type { GitHubRepositoryInput } from "./inputs.ts";
+import { readPackageManifestFromZip } from "./zip.ts";
 import type { Octokit, RestEndpointMethodTypes } from "@octokit/rest";
+import { unzipSync } from "fflate";
 import { createWriteStream } from "node:fs";
-import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import { readFile, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { pipeline } from "node:stream/promises";
 
-export type GitHubReleaseAsset =
+type GitHubReleaseAsset =
   RestEndpointMethodTypes["repos"]["listReleases"]["response"]["data"][number]["assets"][number];
 
 /**
- * Lists matching assets from published GitHub releases, including prereleases.
+ * Collects packages from matching assets in published GitHub releases, including prereleases.
  *
- * @param param0 Options for listing release assets.
+ * @param param0 Options for collecting release packages.
  * @param param0.octokit GitHub REST API client.
- * @param param0.repositories Repositories to search and their asset filename globs.
- * @yields Each matching uploaded asset once, even when multiple globs match.
- * @throws If a page of releases cannot be retrieved.
+ * @param param0.repository Repository to search and its asset filename glob.
+ * @yields Each matching package with its manifest and unzipped files.
+ * @throws If a release page or asset cannot be downloaded, or an asset is not a valid package ZIP.
  */
-export async function* listReleaseAssets({
+export async function* collectReleasePackages({
   octokit,
-  repositories,
+  repository,
 }: {
   octokit: Octokit;
-  repositories: GitHubRepositoryInput[];
-}) {
-  const seenAssetUrls = new Set<string>();
+  repository: GitHubRepositoryInput;
+}): AsyncGenerator<VRChatPackage> {
+  const tempDirPath = await mkdtemp(join(tmpdir(), "openvpm-compose-"));
 
-  for (const { owner, repository, assetGlob } of repositories) {
+  try {
     const pages = octokit.paginate.iterator(octokit.rest.repos.listReleases, {
-      owner,
-      repo: repository,
+      owner: repository.owner,
+      repo: repository.repository,
       per_page: 100,
     });
 
     for await (const { data: releases } of pages) {
       for (const release of releases) {
-        if (release.draft) {
-          continue;
-        }
+        if (release.draft) continue;
 
-        for (const asset of release.assets) {
+        for (const releaseAsset of release.assets) {
           if (
-            asset.state === "uploaded" &&
-            posix.matchesGlob(asset.name, assetGlob) &&
-            !seenAssetUrls.has(asset.url)
+            releaseAsset.state !== "uploaded" ||
+            !posix.matchesGlob(releaseAsset.name, repository.assetGlob)
           ) {
-            seenAssetUrls.add(asset.url);
-            yield asset;
+            continue;
           }
+
+          const zipPath = join(tempDirPath, "package.zip");
+          await downloadReleaseAsset({
+            octokit,
+            releaseAsset,
+            outputPath: zipPath,
+          });
+          yield {
+            manifest: await readPackageManifestFromZip(zipPath),
+            unzipped: unzipSync(await readFile(zipPath)),
+          };
         }
       }
     }
+  } finally {
+    await rm(tempDirPath, { recursive: true, force: true });
   }
 }
 
-/**
- * Downloads a GitHub release asset to a local file.
- * An existing output file is replaced only after the download completes.
- *
- * @param param0 Options for downloading a release asset.
- * @param param0.octokit GitHub REST API client.
- * @param param0.releaseAsset Asset to download.
- * @param param0.outputPath Destination file path, including the filename.
- * @throws If the asset cannot be downloaded or the output file cannot be written.
- */
-export async function downloadReleaseAsset({
+async function downloadReleaseAsset({
   octokit,
   releaseAsset,
   outputPath,
