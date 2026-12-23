@@ -48,15 +48,19 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Set up Node.js and install dependencies
+    - name: Set up Node.js and pnpm
       uses: pnpm/setup@v3
       with:
         runtime: node@24
-        working-directory: ${{ github.action_path }}
-        require-lockfile: true
-        cache: false
+        version: 12.30.1
+        install: false
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}
       env:
         NODE_ENV: development
+      run: pnpm install --frozen-lockfile
 
     - name: Build OpenVPM Compose
       shell: bash
